@@ -44,6 +44,34 @@ The service validates that `schemaVersion` is `1`, `orderId` is a UUID, `submitt
 
 New orders are persisted transactionally and return `201` only after commit. Replays with equivalent canonical JSON return `200`; reusing an `orderId` with different content returns `409`. Concurrent duplicate submissions are resolved after the failed insert transaction rolls back: equivalent requests return `200`, while different content returns `409`.
 
+## Run with Docker
+
+Build the image from this repository:
+
+```text
+docker build -t in-store-order-service:local .
+```
+
+The multi-stage image uses Java 21 and runs as UID/GID `10001`, not as root. Set the database connection variables in the environment where Docker runs the container:
+
+```text
+SPRING_DATASOURCE_URL=jdbc:postgresql://host.docker.internal:5432/in_store_orders
+SPRING_DATASOURCE_USERNAME=in_store_service
+SPRING_DATASOURCE_PASSWORD=<database-password>
+```
+
+Use a JDBC hostname and port reachable from inside the container. For a database container on a Docker network, use its network name and port instead of `host.docker.internal`.
+
+```text
+docker run --rm -p 8080:8080 --env SPRING_DATASOURCE_URL --env SPRING_DATASOURCE_USERNAME --env SPRING_DATASOURCE_PASSWORD in-store-order-service:local
+```
+
+Check readiness after PostgreSQL is available and the service has started:
+
+```text
+curl http://localhost:8080/actuator/health/readiness
+```
+
 ## Contract tests
 
 Controller tests use the shared platform fixtures: the valid in-store fixture is accepted, the valid online fixture is rejected, and every invalid fixture is rejected. They also check that the canonical schema and fixture directories are present.
