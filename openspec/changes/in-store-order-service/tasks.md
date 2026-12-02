@@ -7,7 +7,7 @@
 
 ## 2. HTTP Contract and Validation
 
-- [ ] 2.1 Implement `POST /api/v1/orders` for version 1 `IN_STORE` orders, rejecting malformed JSON, unsupported versions, invalid contract data, and `ONLINE` orders before persistence; verify valid and invalid platform fixtures produce the expected HTTP results and rejected requests do not reach persistence.
+- [x] 2.1 Implement `POST /api/v1/orders` for version 1 `IN_STORE` orders, rejecting malformed JSON, unsupported versions, invalid contract data, and `ONLINE` orders before persistence; verify valid and invalid platform fixtures produce the expected HTTP results and rejected requests do not reach persistence.
 - [ ] 2.2 Add contract compatibility tests and document the endpoint, request example, validation behavior, and `201`/`200`/`400`/`409` responses in the service README; verify the tests and documented examples match the platform contract and endpoint behavior.
 
 ## 3. Transactional Persistence and Idempotency
