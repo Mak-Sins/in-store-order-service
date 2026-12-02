@@ -15,7 +15,8 @@ import org.springframework.test.web.servlet.MockMvc;
 		"SPRING_DATASOURCE_USERNAME=test",
 		"SPRING_DATASOURCE_PASSWORD=test",
 		"spring.datasource.driver-class-name=org.postgresql.Driver",
-		"spring.datasource.hikari.connection-timeout=1000"
+		"spring.datasource.hikari.connection-timeout=1000",
+		"spring.flyway.enabled=false"
 })
 @AutoConfigureMockMvc
 class DatabaseUnavailableReadinessTests {

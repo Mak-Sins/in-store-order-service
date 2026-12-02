@@ -1,0 +1,56 @@
+# In-Store Order Service
+
+The In-Store Order Service accepts version 1 in-store orders over HTTP. The canonical contract and fixtures are maintained by the sibling `food-ordering-platform` repository in `contracts/`.
+
+## Submit an order
+
+```http
+POST /api/v1/orders
+Content-Type: application/json
+```
+
+Example request (matching the platform's valid in-store fixture):
+
+```json
+{
+  "schemaVersion": 1,
+  "orderId": "22222222-2222-4222-8222-222222222222",
+  "orderType": "IN_STORE",
+  "submittedAt": "2026-12-02T10:05:00Z",
+  "items": [
+    {
+      "productId": "coffee",
+      "quantity": 1
+    }
+  ]
+}
+```
+
+Requests must conform to the platform's version 1 order schema at `../food-ordering-platform/contracts/order-v1.schema.json`. `orderType` must be `IN_STORE`; online orders belong to the Online Order Service. The schema allows additional properties.
+
+The service validates that `schemaVersion` is `1`, `orderId` is a UUID, `submittedAt` is an RFC 3339 date-time, and `items` is a non-empty array of objects with non-empty `productId` values and positive integer `quantity` values. Malformed JSON, unsupported versions, missing or invalid contract fields, and online orders are rejected before submission.
+
+## Responses
+
+| Status | Meaning |
+| --- | --- |
+| `201 Created` | A new valid order was persisted. Returned only after its transaction commits. |
+| `200 OK` | An order with the same `orderId` and equivalent JSON content was already stored. Object key order and insignificant whitespace do not affect equivalence. |
+| `400 Bad Request` | The request is malformed or invalid, uses an unsupported schema version, or is not an `IN_STORE` order. |
+| `409 Conflict` | The `orderId` is already stored with different order content. |
+| `503 Service Unavailable` | The service cannot currently accept or persist the order; this is a retryable failure. |
+
+### Current implementation status
+
+Request validation and HTTP handling are implemented. The controller tests verify `201` using a mocked submission service and verify invalid requests return `400` without invoking submission. The real submission service currently returns `503` because persistence is not implemented yet. The `200` replay and `409` conflict responses describe the target API behavior and will become active with persistence and idempotency.
+
+## Contract tests
+
+Controller tests use the shared platform fixtures: the valid in-store fixture is accepted, the valid online fixture is rejected, and every invalid fixture is rejected. They also check that the canonical schema and fixture directories are present.
+
+By default, tests expect the platform checkout at `../food-ordering-platform` relative to the service working directory. To use another location, set `FOOD_ORDERING_PLATFORM_DIR` to the platform repository directory before running the Maven tests:
+
+```powershell
+$env:FOOD_ORDERING_PLATFORM_DIR = 'X:\PRAKSA\food-ordering-platform'
+.\mvnw.cmd test
+```

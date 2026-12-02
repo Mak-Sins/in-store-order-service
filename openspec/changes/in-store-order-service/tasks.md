@@ -8,11 +8,11 @@
 ## 2. HTTP Contract and Validation
 
 - [x] 2.1 Implement `POST /api/v1/orders` for version 1 `IN_STORE` orders, rejecting malformed JSON, unsupported versions, invalid contract data, and `ONLINE` orders before persistence; verify valid and invalid platform fixtures produce the expected HTTP results and rejected requests do not reach persistence.
-- [ ] 2.2 Add contract compatibility tests and document the endpoint, request example, validation behavior, and `201`/`200`/`400`/`409` responses in the service README; verify the tests and documented examples match the platform contract and endpoint behavior.
+- [x] 2.2 Add contract compatibility tests and document the endpoint, request example, validation behavior, and `201`/`200`/`400`/`409` responses in the service README; verify the tests and documented examples match the platform contract and endpoint behavior.
 
 ## 3. Transactional Persistence and Idempotency
 
-- [ ] 3.1 Add a Flyway migration for the order table, JSONB payload, SHA-256 hash, and named unique constraint on `order_id`; verify the migration applies to PostgreSQL and duplicate IDs violate the intended constraint.
+- [x] 3.1 Add a Flyway migration for the order table, JSONB payload, SHA-256 hash, and named unique constraint on `order_id`; verify the migration applies to PostgreSQL and duplicate IDs violate the intended constraint.
 - [ ] 3.2 Persist new orders transactionally and compare duplicate payloads using deterministic canonical JSON; verify PostgreSQL integration tests cover committed `201`, equivalent key-order/whitespace replay `200` with one row, conflicting replay `409` with one row, and invalid requests with no row.
 
 ## 4. Concurrent Duplicate Handling
