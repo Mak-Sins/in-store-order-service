@@ -3,7 +3,7 @@
 ## 1. Service Scaffold and Readiness
 
 - [x] 1.1 Create the Java 21/Spring Boot Maven project and Maven Wrapper on the service's dedicated feature branch; verify `mvnw.cmd test` builds and the application context starts.
-- [ ] 1.2 Add environment-based PostgreSQL configuration and Actuator readiness that includes database availability; verify readiness is healthy with PostgreSQL available and not ready when the database is unavailable.
+- [x] 1.2 Add environment-based PostgreSQL configuration and Actuator readiness that includes database availability; verify readiness is healthy with PostgreSQL available and not ready when the database is unavailable.
 
 ## 2. HTTP Contract and Validation
 
