@@ -31,7 +31,10 @@ public class OrderController {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, validationError.get());
 		}
 
-		submissionService.submit(order);
-		return ResponseEntity.status(HttpStatus.CREATED).build();
+		HttpStatus status = switch (submissionService.submit(order)) {
+			case CREATED -> HttpStatus.CREATED;
+			case EQUIVALENT_REPLAY -> HttpStatus.OK;
+		};
+		return ResponseEntity.status(status).build();
 	}
 }

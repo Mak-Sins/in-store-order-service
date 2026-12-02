@@ -38,11 +38,11 @@ The service validates that `schemaVersion` is `1`, `orderId` is a UUID, `submitt
 | `200 OK` | An order with the same `orderId` and equivalent JSON content was already stored. Object key order and insignificant whitespace do not affect equivalence. |
 | `400 Bad Request` | The request is malformed or invalid, uses an unsupported schema version, or is not an `IN_STORE` order. |
 | `409 Conflict` | The `orderId` is already stored with different order content. |
-| `503 Service Unavailable` | The service cannot currently accept or persist the order; this is a retryable failure. |
+| `5xx Server Error` | An unexpected persistence failure prevented the service from successfully processing the request. |
 
 ### Current implementation status
 
-Request validation and HTTP handling are implemented. The controller tests verify `201` using a mocked submission service and verify invalid requests return `400` without invoking submission. The real submission service currently returns `503` because persistence is not implemented yet. The `200` replay and `409` conflict responses describe the target API behavior and will become active with persistence and idempotency.
+New orders are persisted transactionally and return `201` only after commit. Replays with equivalent canonical JSON return `200`; reusing an `orderId` with different content returns `409`. Concurrent duplicate-insert races are not handled yet; that behavior is planned for task 4.1.
 
 ## Contract tests
 

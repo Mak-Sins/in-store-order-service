@@ -3,6 +3,7 @@ package com.foodordering.instoreorderservice;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -48,6 +49,8 @@ class OrderControllerTests {
 
 	@Test
 	void acceptsValidInStoreFixtureAndDelegatesSubmission() throws Exception {
+		when(submissionService.submit(any(JsonNode.class))).thenReturn(OrderSubmissionResult.CREATED);
+
 		mockMvc.perform(post("/api/v1/orders")
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(readFixture("fixtures/valid/in-store-order.json")))
@@ -68,6 +71,8 @@ class OrderControllerTests {
 
 	@Test
 	void acceptsAdditionalPropertiesFromPlatformContract() throws Exception {
+		when(submissionService.submit(any(JsonNode.class))).thenReturn(OrderSubmissionResult.CREATED);
+
 		String order = readFixture("fixtures/valid/in-store-order.json")
 				.replaceFirst("^\\{", "{\"clientMetadata\":{\"source\":\"kiosk\"},");
 
