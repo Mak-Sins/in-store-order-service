@@ -42,7 +42,7 @@ The service validates that `schemaVersion` is `1`, `orderId` is a UUID, `submitt
 
 ### Current implementation status
 
-New orders are persisted transactionally and return `201` only after commit. Replays with equivalent canonical JSON return `200`; reusing an `orderId` with different content returns `409`. Concurrent duplicate-insert races are not handled yet; that behavior is planned for task 4.1.
+New orders are persisted transactionally and return `201` only after commit. Replays with equivalent canonical JSON return `200`; reusing an `orderId` with different content returns `409`. Concurrent duplicate submissions are resolved after the failed insert transaction rolls back: equivalent requests return `200`, while different content returns `409`.
 
 ## Contract tests
 

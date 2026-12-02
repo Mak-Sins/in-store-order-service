@@ -17,7 +17,7 @@
 
 ## 4. Concurrent Duplicate Handling
 
-- [ ] 4.1 Handle SQLSTATE `23505` from the `order_id` constraint only after the failed transaction rolls back, then load the winning row in a fresh transaction; verify simultaneous equivalent requests return one `201` and remaining `200` responses, while conflicting content returns `409` without a server error.
+- [x] 4.1 Handle SQLSTATE `23505` from the `order_id` constraint only after the failed transaction rolls back, then load the winning row in a fresh transaction; verify simultaneous equivalent requests return one `201` and remaining `200` responses, while conflicting content returns `409` without a server error.
 
 ## 5. Container Packaging and Service Runbook
 
