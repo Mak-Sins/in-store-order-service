@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.postgresql.util.PSQLException;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -22,30 +23,52 @@ public class OrderSubmissionService {
 	private final JdbcTemplate jdbcTemplate;
 	private final CanonicalPayloadHasher payloadHasher;
 	private final TransactionTemplate transactionTemplate;
+	private final OrderPersistenceMetrics metrics;
 
 	public OrderSubmissionService(
 			JdbcTemplate jdbcTemplate,
 			CanonicalPayloadHasher payloadHasher,
-			PlatformTransactionManager transactionManager) {
+			PlatformTransactionManager transactionManager,
+			OrderPersistenceMetrics metrics) {
 		this.jdbcTemplate = jdbcTemplate;
 		this.payloadHasher = payloadHasher;
 		this.transactionTemplate = new TransactionTemplate(transactionManager);
+		this.metrics = metrics;
 	}
 
 	public OrderSubmissionResult submit(JsonNode order) {
 		UUID orderId = UUID.fromString(order.get("orderId").stringValue());
 		String payloadHash = payloadHasher.hash(order);
+		var persistence = metrics.startPersistence();
 
 		try {
-			return transactionTemplate.execute(
-					status -> submitWithinTransaction(order, orderId, payloadHash));
-		} catch (DuplicateKeyException exception) {
-			if (!isOrderIdUniqueViolation(exception)) {
-				throw exception;
+			OrderSubmissionResult result;
+			try {
+				result = transactionTemplate.execute(
+						status -> submitWithinTransaction(order, orderId, payloadHash));
+			} catch (DuplicateKeyException exception) {
+				if (!isOrderIdUniqueViolation(exception)) {
+					throw exception;
+				}
+
+				result = transactionTemplate.execute(
+						status -> resolveConcurrentSubmission(orderId, payloadHash, exception));
 			}
 
-			return transactionTemplate.execute(
-					status -> resolveConcurrentSubmission(orderId, payloadHash, exception));
+			metrics.recordOutcome(result, OrderPersistenceMetrics.FailureCategory.NONE);
+			return result;
+		} catch (ResponseStatusException exception) {
+			metrics.recordOutcome(
+					OrderPersistenceMetrics.Outcome.CONFLICT,
+					OrderPersistenceMetrics.FailureCategory.ORDER_ID_CONFLICT);
+			throw exception;
+		} catch (DataAccessException exception) {
+			metrics.recordOutcome(
+					OrderPersistenceMetrics.Outcome.ERROR,
+					OrderPersistenceMetrics.FailureCategory.DATABASE);
+			throw exception;
+		} finally {
+			metrics.recordPersistenceDuration(persistence);
 		}
 	}
 

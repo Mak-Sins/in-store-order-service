@@ -72,6 +72,21 @@ Check readiness after PostgreSQL is available and the service has started:
 curl http://localhost:8080/actuator/health/readiness
 ```
 
+## Metrics
+
+The service exposes Prometheus-format metrics through Actuator:
+
+```text
+curl http://localhost:8080/actuator/prometheus
+```
+
+In addition to Spring runtime, HTTP, and HikariCP connection-pool metrics, the service exports:
+
+- `food_order_persistence_total` with bounded `order_type`, `outcome`, and `failure_category` labels. Outcomes include `created`, `equivalent_replay`, `conflict`, and `error`.
+- `food_order_persistence_duration_seconds`, a histogram of persistence attempts by `order_type`.
+
+Metric labels never include order IDs, product IDs, payload values, or raw exception messages. Only the `health` and `prometheus` Actuator endpoints are exposed.
+
 ## Contract tests
 
 Controller tests use the shared platform fixtures: the valid in-store fixture is accepted, the valid online fixture is rejected, and every invalid fixture is rejected. They also check that the canonical schema and fixture directories are present.
