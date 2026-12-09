@@ -4,6 +4,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.nio.charset.StandardCharsets;
 
 import org.postgresql.util.PSQLException;
 import org.springframework.dao.DataAccessException;
@@ -16,6 +17,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
 
 @Service
 public class OrderSubmissionService {
@@ -75,6 +78,9 @@ public class OrderSubmissionService {
 	private OrderSubmissionResult submitWithinTransaction(JsonNode order, UUID orderId, String payloadHash) {
 		Optional<OrderSubmissionResult> existingResult = findExistingResult(orderId, payloadHash);
 		if (existingResult.isPresent()) {
+			if (isV2Delivery(order)) {
+				ensureDeliveryOutbox(order, orderId);
+			}
 			return existingResult.get();
 		}
 
@@ -88,7 +94,53 @@ public class OrderSubmissionService {
 				order.toString(),
 				payloadHash);
 
+		if (isV2Delivery(order)) {
+			ensureDeliveryOutbox(order, orderId);
+		}
+
 		return OrderSubmissionResult.CREATED;
+	}
+
+	private boolean isV2Delivery(JsonNode order) {
+		JsonNode version = order.get("schemaVersion");
+		JsonNode fulfillment = order.get("fulfillmentType");
+		return version != null && version.isNumber()
+				&& version.decimalValue().compareTo(java.math.BigDecimal.valueOf(2)) == 0
+				&& fulfillment != null && fulfillment.isString()
+				&& "DELIVERY".equals(fulfillment.stringValue());
+	}
+
+	private void ensureDeliveryOutbox(JsonNode order, UUID orderId) {
+		UUID eventId = UUID.nameUUIDFromBytes(
+				("delivery-requested-v1:" + orderId).getBytes(StandardCharsets.UTF_8));
+		if (jdbcTemplate.queryForObject(
+				"SELECT COUNT(*) FROM delivery_outbox WHERE order_id = ?",
+				Integer.class,
+				orderId) > 0) {
+			return;
+		}
+
+		JsonNode deliveryAddress = order.get("deliveryAddress");
+		ObjectNode address = JsonNodeFactory.instance.objectNode();
+		address.put("city", deliveryAddress.get("city").stringValue());
+		address.put("streetName", deliveryAddress.get("streetName").stringValue());
+		address.put("houseNumber", deliveryAddress.get("houseNumber").intValue());
+		ObjectNode event = JsonNodeFactory.instance.objectNode();
+		event.put("eventVersion", 1);
+		event.put("eventId", eventId.toString());
+		event.put("eventType", "DeliveryRequested");
+		event.put("orderId", orderId.toString());
+		event.put("requestedAt", order.get("submittedAt").stringValue());
+		event.set("deliveryAddress", address);
+
+		jdbcTemplate.update("""
+				INSERT INTO delivery_outbox (event_id, order_id, payload)
+				VALUES (?, ?, CAST(? AS JSONB))
+				ON CONFLICT (order_id) DO NOTHING
+				""",
+				eventId,
+				orderId,
+				event.toString());
 	}
 
 	private OrderSubmissionResult resolveConcurrentSubmission(

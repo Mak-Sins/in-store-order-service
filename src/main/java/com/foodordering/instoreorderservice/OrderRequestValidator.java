@@ -20,9 +20,13 @@ public class OrderRequestValidator {
 		if (!order.isObject()) {
 			return Optional.of("Order must be a JSON object.");
 		}
-		if (!order.has("schemaVersion") || !order.get("schemaVersion").isNumber()
-				|| order.get("schemaVersion").decimalValue().compareTo(BigDecimal.ONE) != 0) {
-			return Optional.of("schemaVersion must be 1.");
+		if (!order.has("schemaVersion") || !order.get("schemaVersion").isNumber()) {
+			return Optional.of("schemaVersion must be 1 or 2.");
+		}
+		BigDecimal schemaVersion = order.get("schemaVersion").decimalValue();
+		if (schemaVersion.compareTo(BigDecimal.ONE) != 0
+				&& schemaVersion.compareTo(BigDecimal.valueOf(2)) != 0) {
+			return Optional.of("schemaVersion must be 1 or 2.");
 		}
 
 		JsonNode orderId = order.get("orderId");
@@ -63,6 +67,49 @@ public class OrderRequestValidator {
 			}
 		}
 
+		if (schemaVersion.compareTo(BigDecimal.valueOf(2)) == 0) {
+			JsonNode fulfillmentType = order.get("fulfillmentType");
+			if (fulfillmentType == null || !fulfillmentType.isString()
+					|| !(fulfillmentType.stringValue().equals("DELIVERY")
+					|| fulfillmentType.stringValue().equals("PICKUP"))) {
+				return Optional.of("fulfillmentType must be DELIVERY or PICKUP.");
+			}
+			if ("DELIVERY".equals(fulfillmentType.stringValue())) {
+				Optional<String> addressError = validateDeliveryAddress(order.get("deliveryAddress"));
+				if (addressError.isPresent()) {
+					return addressError;
+				}
+			}
+		}
+
+		return Optional.empty();
+	}
+
+	private Optional<String> validateDeliveryAddress(JsonNode address) {
+		if (address == null || !address.isObject()) {
+			return Optional.of("deliveryAddress is required for DELIVERY orders.");
+		}
+		JsonNode city = address.get("city");
+		if (city == null || !city.isString()
+				|| !city.stringValue().matches("Beograd|Novi Sad|Niš|Kragujevac|Subotica")) {
+			return Optional.of("deliveryAddress.city is unsupported.");
+		}
+		JsonNode streetName = address.get("streetName");
+		if (streetName == null || !streetName.isString()
+				|| !streetName.stringValue().matches(
+						"Nigrutinova|Moskrijeva|Mikrijeva|Teslina|Ajnštajnova|Duleta Pacova|"
+								+ "Maksimova|Babina|Dedina|Ćalova|Kevina|Kevina Pantera|Lebronova")) {
+			return Optional.of("deliveryAddress.streetName is unsupported.");
+		}
+		JsonNode houseNumber = address.get("houseNumber");
+		if (houseNumber == null || !houseNumber.isNumber() || !isInteger(houseNumber)
+				|| houseNumber.decimalValue().compareTo(BigDecimal.ONE) < 0
+				|| houseNumber.decimalValue().compareTo(BigDecimal.valueOf(50)) > 0) {
+			return Optional.of("deliveryAddress.houseNumber must be an integer from 1 through 50.");
+		}
+		if (address.size() != 3) {
+			return Optional.of("deliveryAddress contains unexpected fields.");
+		}
 		return Optional.empty();
 	}
 
