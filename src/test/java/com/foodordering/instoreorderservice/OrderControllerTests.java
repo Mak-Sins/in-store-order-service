@@ -4,14 +4,19 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.OffsetDateTime;
 import java.util.Comparator;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeAll;
@@ -36,6 +41,9 @@ class OrderControllerTests {
 
 	@MockitoBean
 	private OrderSubmissionService submissionService;
+
+	@MockitoBean
+	private RecentOrderQueryService recentOrderQueryService;
 
 	@BeforeAll
 	static void requirePlatformContractFiles() {
@@ -114,6 +122,41 @@ class OrderControllerTests {
 				.content("{\"schemaVersion\":"))
 				.andExpect(status().isBadRequest());
 
+		verifyNoInteractions(submissionService);
+	}
+
+	@Test
+	void returnsRecentInStoreOrderSummariesWithoutSubmittingOrders() throws Exception {
+		UUID orderWithFulfillment = UUID.fromString("11111111-1111-4111-8111-111111111111");
+		UUID orderWithoutFulfillment = UUID.fromString("22222222-2222-4222-8222-222222222222");
+		when(recentOrderQueryService.findRecentOrders()).thenReturn(List.of(
+				new RecentOrderSummary(
+						orderWithFulfillment,
+						"IN_STORE",
+						OffsetDateTime.parse("2026-12-02T10:05:00Z"),
+						List.of("coffee", "tea"),
+						"PICKUP"),
+				new RecentOrderSummary(
+						orderWithoutFulfillment,
+						"IN_STORE",
+						OffsetDateTime.parse("2026-12-02T09:05:00Z"),
+						List.of("pastry"),
+						null)));
+
+		mockMvc.perform(get("/api/v1/orders/recent"))
+				.andExpect(status().isOk())
+				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+				.andExpect(jsonPath("$[0].orderId").value(orderWithFulfillment.toString()))
+				.andExpect(jsonPath("$[0].orderType").value("IN_STORE"))
+				.andExpect(jsonPath("$[0].submittedAt").value("2026-12-02T10:05:00Z"))
+				.andExpect(jsonPath("$[0].productIds[0]").value("coffee"))
+				.andExpect(jsonPath("$[0].productIds[1]").value("tea"))
+				.andExpect(jsonPath("$[0].fulfillmentType").value("PICKUP"))
+				.andExpect(jsonPath("$[0].payload").doesNotExist())
+				.andExpect(jsonPath("$[0].payload_sha256").doesNotExist())
+				.andExpect(jsonPath("$[1].fulfillmentType").doesNotExist());
+
+		verify(recentOrderQueryService).findRecentOrders();
 		verifyNoInteractions(submissionService);
 	}
 

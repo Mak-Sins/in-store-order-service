@@ -1,9 +1,11 @@
 package com.foodordering.instoreorderservice;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -18,10 +20,20 @@ public class OrderController {
 
 	private final OrderRequestValidator validator;
 	private final OrderSubmissionService submissionService;
+	private final RecentOrderQueryService recentOrderQueryService;
 
-	public OrderController(OrderRequestValidator validator, OrderSubmissionService submissionService) {
+	public OrderController(
+			OrderRequestValidator validator,
+			OrderSubmissionService submissionService,
+			RecentOrderQueryService recentOrderQueryService) {
 		this.validator = validator;
 		this.submissionService = submissionService;
+		this.recentOrderQueryService = recentOrderQueryService;
+	}
+
+	@GetMapping("/recent")
+	public List<RecentOrderSummary> recentOrders() {
+		return recentOrderQueryService.findRecentOrders();
 	}
 
 	@PostMapping
