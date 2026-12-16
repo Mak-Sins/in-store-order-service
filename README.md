@@ -1,6 +1,6 @@
 # In-Store Order Service
 
-The In-Store Order Service accepts version 1 in-store orders over HTTP. The canonical contract and fixtures are maintained by the sibling `food-ordering-platform` repository in `contracts/`.
+The In-Store Order Service accepts version 1 and version 2 in-store orders over HTTP. The canonical contracts and fixtures are maintained by the sibling `food-ordering-platform` repository in `contracts/`.
 
 ## Submit an order
 
@@ -26,9 +26,9 @@ Example request (matching the platform's valid in-store fixture):
 }
 ```
 
-Requests must conform to the platform's version 1 order schema at `../food-ordering-platform/contracts/order-v1.schema.json`. `orderType` must be `IN_STORE`; online orders belong to the Online Order Service. The schema allows additional properties.
+Requests must conform to the platform's version 1 or version 2 order schema at `../food-ordering-platform/contracts/order-v1.schema.json` or `../food-ordering-platform/contracts/order-v2.schema.json`. `orderType` must be `IN_STORE`; online orders belong to the Online Order Service. The schemas allow additional properties.
 
-The service validates that `schemaVersion` is `1`, `orderId` is a UUID, `submittedAt` is an RFC 3339 date-time, and `items` is a non-empty array of objects with non-empty `productId` values and positive integer `quantity` values. Malformed JSON, unsupported versions, missing or invalid contract fields, and online orders are rejected before submission.
+The service validates that `schemaVersion` is `1` or `2`, `orderId` is a UUID, `submittedAt` is an RFC 3339 date-time, and `items` is a non-empty array of objects with non-empty `productId` values and positive integer `quantity` values. Version 2 orders also require a `fulfillmentType` of `DELIVERY` or `PICKUP`; `DELIVERY` orders require a valid delivery address. Malformed JSON, unsupported versions, missing or invalid contract fields, and online orders are rejected before submission.
 
 ## Responses
 
@@ -43,6 +43,34 @@ The service validates that `schemaVersion` is `1`, `orderId` is a UUID, `submitt
 ### Current implementation status
 
 New orders are persisted transactionally and return `201` only after commit. Replays with equivalent canonical JSON return `200`; reusing an `orderId` with different content returns `409`. Concurrent duplicate submissions are resolved after the failed insert transaction rolls back: equivalent requests return `200`, while different content returns `409`.
+
+## Recent orders (temporary local-development endpoint)
+
+`GET /api/v1/orders/recent` is a temporary, read-only endpoint for the local operations dashboard. It is not a supported public API and must not be exposed on a publicly reachable host interface.
+
+The endpoint returns a JSON array containing up to 30 orders, ordered by `submittedAt` descending and `orderId` ascending for ties. Each summary contains:
+
+- `orderId`: order UUID
+- `orderType`: order type (`IN_STORE`)
+- `submittedAt`: submission timestamp
+- `productIds`: product IDs in the order's item order
+- `fulfillmentType`: present when the stored order includes it; omitted otherwise
+
+Example response:
+
+```json
+[
+  {
+    "orderId": "22222222-2222-4222-8222-222222222222",
+    "orderType": "IN_STORE",
+    "submittedAt": "2026-12-02T10:05:00Z",
+    "productIds": ["coffee", "tea"],
+    "fulfillmentType": "PICKUP"
+  }
+]
+```
+
+In the platform's `compose.yaml`, the service is published as `127.0.0.1:8082:8080`, restricting host access to loopback. Keep that host binding loopback-only when running locally; do not change it to a public interface.
 
 ## Run with Docker
 
@@ -63,7 +91,7 @@ SPRING_DATASOURCE_PASSWORD=<database-password>
 Use a JDBC hostname and port reachable from inside the container. For a database container on a Docker network, use its network name and port instead of `host.docker.internal`.
 
 ```text
-docker run --rm -p 8080:8080 --env SPRING_DATASOURCE_URL --env SPRING_DATASOURCE_USERNAME --env SPRING_DATASOURCE_PASSWORD in-store-order-service:local
+docker run --rm -p 127.0.0.1:8080:8080 --env SPRING_DATASOURCE_URL --env SPRING_DATASOURCE_USERNAME --env SPRING_DATASOURCE_PASSWORD in-store-order-service:local
 ```
 
 Check readiness after PostgreSQL is available and the service has started:

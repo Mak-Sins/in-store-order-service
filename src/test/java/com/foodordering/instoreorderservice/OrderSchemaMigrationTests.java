@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -45,5 +46,19 @@ class OrderSchemaMigrationTests {
 		PSQLException postgresException = assertInstanceOf(PSQLException.class, exception.getMostSpecificCause());
 		assertNotNull(postgresException.getServerErrorMessage());
 		assertEquals("uq_orders_order_id", postgresException.getServerErrorMessage().getConstraint());
+	}
+
+	@Test
+	void migrationCreatesIndexForRecentOrderQuery() {
+		String indexDefinition = jdbcTemplate.queryForObject("""
+				SELECT indexdef
+				FROM pg_indexes
+				WHERE schemaname = current_schema()
+				  AND tablename = 'orders'
+				  AND indexname = 'idx_orders_recent'
+				""", String.class);
+
+		assertNotNull(indexDefinition);
+		assertTrue(indexDefinition.contains("(submitted_at DESC, order_id)"));
 	}
 }
