@@ -135,8 +135,8 @@ class OrderControllerTests {
 						"IN_STORE",
 						OffsetDateTime.parse("2026-12-02T10:05:00Z"),
 						List.of("coffee", "tea"),
-						"PICKUP",
-						null),
+						"DELIVERY",
+						"Novi Sad"),
 				new RecentOrderSummary(
 						orderWithoutFulfillment,
 						"IN_STORE",
@@ -153,10 +153,12 @@ class OrderControllerTests {
 				.andExpect(jsonPath("$[0].submittedAt").value("2026-12-02T10:05:00Z"))
 				.andExpect(jsonPath("$[0].productIds[0]").value("coffee"))
 				.andExpect(jsonPath("$[0].productIds[1]").value("tea"))
-				.andExpect(jsonPath("$[0].fulfillmentType").value("PICKUP"))
+				.andExpect(jsonPath("$[0].fulfillmentType").value("DELIVERY"))
+				.andExpect(jsonPath("$[0].city").value("Novi Sad"))
 				.andExpect(jsonPath("$[0].payload").doesNotExist())
 				.andExpect(jsonPath("$[0].payload_sha256").doesNotExist())
-				.andExpect(jsonPath("$[1].fulfillmentType").doesNotExist());
+				.andExpect(jsonPath("$[1].fulfillmentType").doesNotExist())
+				.andExpect(jsonPath("$[1].city").doesNotExist());
 
 		verify(recentOrderQueryService).findRecentOrders();
 		verifyNoInteractions(submissionService);
