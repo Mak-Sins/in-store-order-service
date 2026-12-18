@@ -29,6 +29,7 @@ public class RecentOrderQueryService {
 					order_type,
 					submitted_at,
 					payload ->> 'fulfillmentType' AS fulfillment_type,
+					NULLIF(payload #>> '{deliveryAddress,city}', '') AS city,
 					ARRAY(
 						SELECT order_item.item ->> 'productId'
 						FROM jsonb_array_elements(payload -> 'items')
@@ -48,7 +49,8 @@ public class RecentOrderQueryService {
 				resultSet.getString("order_type"),
 				resultSet.getObject("submitted_at", OffsetDateTime.class),
 				readProductIds(resultSet),
-				resultSet.getString("fulfillment_type"));
+				resultSet.getString("fulfillment_type"),
+				resultSet.getString("city"));
 	}
 
 	private List<String> readProductIds(ResultSet resultSet) throws SQLException {

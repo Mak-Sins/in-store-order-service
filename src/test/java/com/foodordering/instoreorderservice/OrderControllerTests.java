@@ -135,12 +135,14 @@ class OrderControllerTests {
 						"IN_STORE",
 						OffsetDateTime.parse("2026-12-02T10:05:00Z"),
 						List.of("coffee", "tea"),
-						"PICKUP"),
+						"PICKUP",
+						null),
 				new RecentOrderSummary(
 						orderWithoutFulfillment,
 						"IN_STORE",
 						OffsetDateTime.parse("2026-12-02T09:05:00Z"),
 						List.of("pastry"),
+						null,
 						null)));
 
 		mockMvc.perform(get("/api/v1/orders/recent"))

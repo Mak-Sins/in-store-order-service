@@ -83,13 +83,16 @@ class OrderPersistenceIntegrationTests {
 		insertDeliveryOutboxEntry(secondTiedOrderId);
 
 		for (int index = 0; index < 30; index++) {
-			UUID orderId = UUID.randomUUID();
+			UUID orderId = index == 0
+					? UUID.fromString("00000000-0000-4000-8000-000000000003")
+					: UUID.randomUUID();
 			OffsetDateTime submittedAt = latestSubmittedAt.minusMinutes(index + 1);
+			String fulfillmentType = index == 0 ? "PICKUP" : null;
 			insertPersistedOrder(
 					orderId,
 					submittedAt,
 					recentOrderJson(orderId, submittedAt, "[{\"productId\":\"product-" + index
-							+ "\",\"quantity\":1}]", null));
+							+ "\",\"quantity\":1}]", fulfillmentType));
 			if (index < 28) {
 				expectedOrderIds.add(orderId);
 			}
@@ -109,7 +112,13 @@ class OrderPersistenceIntegrationTests {
 		assertEquals(expectedOrderIds, summaries.stream().map(RecentOrderSummary::orderId).toList());
 		assertEquals(List.of("coffee", "tea"), summaries.get(0).productIds());
 		assertNull(summaries.get(0).fulfillmentType());
+		assertNull(summaries.get(0).city());
 		assertEquals("DELIVERY", summaries.get(1).fulfillmentType());
+		assertEquals("Novi Sad", summaries.get(1).city());
+		assertEquals("PICKUP", summaries.get(2).fulfillmentType());
+		assertNull(summaries.get(2).city());
+		assertNull(summaries.get(3).fulfillmentType());
+		assertNull(summaries.get(3).city());
 		assertFalse(responseBody.contains("\"payload\""));
 		assertFalse(responseBody.contains("\"payload_sha256\""));
 		assertEquals(orderStateBeforeRequest, readPersistedOrderState());

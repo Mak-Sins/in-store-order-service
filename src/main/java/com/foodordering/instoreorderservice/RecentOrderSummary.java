@@ -12,5 +12,6 @@ public record RecentOrderSummary(
 		String orderType,
 		OffsetDateTime submittedAt,
 		List<String> productIds,
-		String fulfillmentType) {
+		String fulfillmentType,
+		String city) {
 }
