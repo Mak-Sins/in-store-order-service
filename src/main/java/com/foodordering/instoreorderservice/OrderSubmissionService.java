@@ -7,6 +7,7 @@ import java.util.UUID;
 import java.nio.charset.StandardCharsets;
 
 import org.postgresql.util.PSQLException;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
@@ -27,16 +28,19 @@ public class OrderSubmissionService {
 	private final CanonicalPayloadHasher payloadHasher;
 	private final TransactionTemplate transactionTemplate;
 	private final OrderPersistenceMetrics metrics;
+	private final boolean noIndexPersistence;
 
 	public OrderSubmissionService(
 			JdbcTemplate jdbcTemplate,
 			CanonicalPayloadHasher payloadHasher,
 			PlatformTransactionManager transactionManager,
-			OrderPersistenceMetrics metrics) {
+			OrderPersistenceMetrics metrics,
+			@Value("${order.persistence.no-index:false}") boolean noIndexPersistence) {
 		this.jdbcTemplate = jdbcTemplate;
 		this.payloadHasher = payloadHasher;
 		this.transactionTemplate = new TransactionTemplate(transactionManager);
 		this.metrics = metrics;
+		this.noIndexPersistence = noIndexPersistence;
 	}
 
 	public OrderSubmissionResult submit(JsonNode order) {
@@ -76,6 +80,7 @@ public class OrderSubmissionService {
 	}
 
 	private OrderSubmissionResult submitWithinTransaction(JsonNode order, UUID orderId, String payloadHash) {
+		lockOrderIdentity(orderId);
 		Optional<OrderSubmissionResult> existingResult = findExistingResult(orderId, payloadHash);
 		if (existingResult.isPresent()) {
 			if (isV2Delivery(order)) {
@@ -101,6 +106,18 @@ public class OrderSubmissionService {
 		return OrderSubmissionResult.CREATED;
 	}
 
+	private void lockOrderIdentity(UUID orderId) {
+		if (!noIndexPersistence) {
+			return;
+		}
+
+		jdbcTemplate.query(
+				"SELECT pg_advisory_xact_lock(hashtextextended(CAST(? AS TEXT), 0))",
+				resultSet -> {
+				},
+				orderId.toString());
+	}
+
 	private boolean isV2Delivery(JsonNode order) {
 		JsonNode version = order.get("schemaVersion");
 		JsonNode fulfillment = order.get("fulfillmentType");
@@ -113,7 +130,14 @@ public class OrderSubmissionService {
 	private void ensureDeliveryOutbox(JsonNode order, UUID orderId) {
 		UUID eventId = UUID.nameUUIDFromBytes(
 				("delivery-requested-v1:" + orderId).getBytes(StandardCharsets.UTF_8));
-		if (jdbcTemplate.queryForObject(
+		if (noIndexPersistence) {
+			if (!jdbcTemplate.queryForList(
+					"SELECT 1 FROM delivery_outbox WHERE order_id = ? FOR UPDATE",
+					Integer.class,
+					orderId).isEmpty()) {
+				return;
+			}
+		} else if (jdbcTemplate.queryForObject(
 				"SELECT COUNT(*) FROM delivery_outbox WHERE order_id = ?",
 				Integer.class,
 				orderId) > 0) {
@@ -133,11 +157,16 @@ public class OrderSubmissionService {
 		event.put("requestedAt", order.get("submittedAt").stringValue());
 		event.set("deliveryAddress", address);
 
-		jdbcTemplate.update("""
+		String insertSql = """
 				INSERT INTO delivery_outbox (event_id, order_id, payload)
 				VALUES (?, ?, CAST(? AS JSONB))
-				ON CONFLICT (order_id) DO NOTHING
-				""",
+				""";
+		if (noIndexPersistence) {
+			jdbcTemplate.update(insertSql, eventId, orderId, event.toString());
+			return;
+		}
+
+		jdbcTemplate.update(insertSql + "ON CONFLICT (order_id) DO NOTHING",
 				eventId,
 				orderId,
 				event.toString());
@@ -151,8 +180,12 @@ public class OrderSubmissionService {
 	}
 
 	private Optional<OrderSubmissionResult> findExistingResult(UUID orderId, String payloadHash) {
+		String selectExistingOrder = "SELECT payload_sha256 FROM orders WHERE order_id = ?";
+		if (noIndexPersistence) {
+			selectExistingOrder += " FOR UPDATE";
+		}
 		List<String> existingHashes = jdbcTemplate.query(
-				"SELECT payload_sha256 FROM orders WHERE order_id = ?",
+				selectExistingOrder,
 				(resultSet, rowNumber) -> resultSet.getString("payload_sha256"),
 				orderId);
 		if (existingHashes.isEmpty()) {
