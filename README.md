@@ -100,6 +100,19 @@ Check readiness after PostgreSQL is available and the service has started:
 curl http://localhost:8080/actuator/health/readiness
 ```
 
+### No-index experiment profile
+
+The experimental `no-index` Spring profile selects the alternate Flyway migrations under `db/no-index-migration`. It is opt-in: without `SPRING_PROFILES_ACTIVE=no-index`, the service uses its normal indexed migrations. This profile does not create or isolate a database; point `SPRING_DATASOURCE_URL` to a dedicated disposable PostgreSQL database, never the normal `in_store_orders` database.
+
+For a manually started container, set `SPRING_PROFILES_ACTIVE=no-index` alongside the usual datasource variables, for example:
+
+```text
+SPRING_PROFILES_ACTIVE=no-index
+SPRING_DATASOURCE_URL=jdbc:postgresql://<disposable-db-host>:5432/in_store_orders_no_index
+```
+
+The profile currently changes only the schema. Do not submit benchmark orders with it until the remaining index-independent persistence changes are implemented.
+
 ## Metrics
 
 The service exposes Prometheus-format metrics through Actuator:

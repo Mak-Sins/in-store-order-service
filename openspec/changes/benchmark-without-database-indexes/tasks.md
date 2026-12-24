@@ -2,8 +2,8 @@
 
 ## 1. Opt-in zero-index schema
 
-- [ ] 1.1 Add a separate no-index Flyway location and explicit benchmark profile for the orders and delivery-outbox tables without primary-key, unique, or index-requiring foreign-key constraints; add a database-backed schema check and verify the benchmark tables have zero indexes while the normal migrations remain unchanged.
-- [ ] 1.2 Document how the service is selected for the disposable benchmark database and confirm the no-index profile is opt-in by testing normal startup with the existing indexed migrations.
+- [x] 1.1 Add a separate no-index Flyway location and explicit benchmark profile for the orders and delivery-outbox tables without primary-key, unique, or index-requiring foreign-key constraints; add a database-backed schema check and verify the benchmark tables have zero indexes while the normal migrations remain unchanged.
+- [x] 1.2 Document how the service is selected for the disposable benchmark database and confirm the no-index profile is opt-in by testing normal startup with the existing indexed migrations.
 
 ## 2. Preserve order and outbox behavior
 
