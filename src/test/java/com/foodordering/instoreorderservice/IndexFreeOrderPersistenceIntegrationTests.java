@@ -6,7 +6,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import jakarta.servlet.ServletException;
 import org.junit.jupiter.api.Test;
@@ -118,6 +125,100 @@ class IndexFreeOrderPersistenceIntegrationTests {
 		}
 	}
 
+	@Test
+	void serializesConcurrentEquivalentDeliverySubmissions() throws Exception {
+		UUID orderId = UUID.randomUUID();
+		installOrderInsertDelay();
+
+		try {
+			List<Integer> responseStatuses = submitConcurrently(
+					deliveryOrderJson(orderId, 1),
+					deliveryOrderJson(orderId, 1));
+
+			assertEquals(1, responseStatuses.stream().filter(status -> status == 201).count());
+			assertEquals(1, responseStatuses.stream().filter(status -> status == 200).count());
+			assertTrue(responseStatuses.stream().allMatch(status -> status == 201 || status == 200));
+			assertEquals(1, countOrders(orderId));
+			assertEquals(1, countOutboxEntries(orderId));
+		} finally {
+			removeOrderInsertDelay();
+		}
+	}
+
+	@Test
+	void serializesConcurrentConflictingDeliverySubmissions() throws Exception {
+		UUID orderId = UUID.randomUUID();
+		installOrderInsertDelay();
+
+		try {
+			List<Integer> responseStatuses = submitConcurrently(
+					deliveryOrderJson(orderId, 1),
+					deliveryOrderJson(orderId, 2));
+
+			assertEquals(1, responseStatuses.stream().filter(status -> status == 201).count());
+			assertEquals(1, responseStatuses.stream().filter(status -> status == 409).count());
+			assertTrue(responseStatuses.stream().allMatch(status -> status == 201 || status == 409));
+			assertEquals(1, countOrders(orderId));
+			assertEquals(1, countOutboxEntries(orderId));
+		} finally {
+			removeOrderInsertDelay();
+		}
+	}
+
+	private List<Integer> submitConcurrently(String... orderJsonBodies) throws Exception {
+		ExecutorService executor = Executors.newFixedThreadPool(orderJsonBodies.length);
+		CountDownLatch ready = new CountDownLatch(orderJsonBodies.length);
+		CountDownLatch start = new CountDownLatch(1);
+		try {
+			List<Future<Integer>> responses = new ArrayList<>();
+			for (String body : orderJsonBodies) {
+				responses.add(executor.submit(() -> {
+					ready.countDown();
+					start.await();
+					return mockMvc.perform(post("/api/v1/orders")
+							.contentType(MediaType.APPLICATION_JSON)
+							.content(body))
+							.andReturn()
+							.getResponse()
+							.getStatus();
+				}));
+			}
+
+			assertTrue(ready.await(10, TimeUnit.SECONDS), "Concurrent submissions did not become ready.");
+			start.countDown();
+			List<Integer> statuses = new ArrayList<>();
+			for (Future<Integer> response : responses) {
+				statuses.add(response.get(30, TimeUnit.SECONDS));
+			}
+			return statuses;
+		} finally {
+			start.countDown();
+			executor.shutdownNow();
+		}
+	}
+
+	private void installOrderInsertDelay() {
+		jdbcTemplate.execute("""
+				CREATE OR REPLACE FUNCTION delay_index_free_order_insert() RETURNS trigger
+				LANGUAGE plpgsql AS $$
+				BEGIN
+					PERFORM pg_sleep(0.5);
+					RETURN NEW;
+				END;
+				$$
+				""");
+		jdbcTemplate.execute("""
+				CREATE TRIGGER delay_index_free_order_insert_trigger
+				BEFORE INSERT ON orders
+				FOR EACH ROW EXECUTE FUNCTION delay_index_free_order_insert()
+				""");
+	}
+
+	private void removeOrderInsertDelay() {
+		jdbcTemplate.execute("DROP TRIGGER IF EXISTS delay_index_free_order_insert_trigger ON orders");
+		jdbcTemplate.execute("DROP FUNCTION IF EXISTS delay_index_free_order_insert()");
+	}
+
 	private void installOutboxInsertFailure() {
 		jdbcTemplate.execute("""
 				CREATE OR REPLACE FUNCTION fail_delivery_outbox_insert() RETURNS trigger
@@ -173,13 +274,17 @@ class IndexFreeOrderPersistenceIntegrationTests {
 	}
 
 	private String deliveryOrderJson(UUID orderId) {
+		return deliveryOrderJson(orderId, 1);
+	}
+
+	private String deliveryOrderJson(UUID orderId, int quantity) {
 		return """
 				{
 				  "schemaVersion": 2,
 				  "orderId": "%s",
 				  "orderType": "IN_STORE",
 				  "submittedAt": "2026-12-02T10:05:00Z",
-				  "items": [{"productId": "coffee", "quantity": 1}],
+				  "items": [{"productId": "coffee", "quantity": %d}],
 				  "fulfillmentType": "DELIVERY",
 				  "deliveryAddress": {
 				    "city": "Novi Sad",
@@ -187,6 +292,6 @@ class IndexFreeOrderPersistenceIntegrationTests {
 				    "houseNumber": 1
 				  }
 				}
-				""".formatted(orderId);
+				""".formatted(orderId, quantity);
 	}
 }

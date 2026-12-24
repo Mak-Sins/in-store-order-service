@@ -8,5 +8,5 @@
 ## 2. Preserve order and outbox behavior
 
 - [x] 2.1 Serialize no-index order submissions by order identity within the transaction and implement locked lookup/insert behavior for orders and delivery-outbox entries; verify new orders, equivalent replays, conflicting IDs, and outbox atomicity in integration tests.
-- [ ] 2.2 Add concurrent equivalent and conflicting duplicate-submission tests against the no-index profile; verify one order is persisted, replay/conflict responses remain correct, and no duplicate outbox event or server error occurs.
-- [ ] 2.3 Run the full service test suite in both normal and no-index profiles; verify existing normal-profile behavior and metrics remain unchanged.
+- [x] 2.2 Add concurrent equivalent and conflicting duplicate-submission tests against the no-index profile; verify one order is persisted, replay/conflict responses remain correct, and no duplicate outbox event or server error occurs.
+- [x] 2.3 Run the full service test suite in both normal and no-index profiles; verify existing normal-profile behavior and metrics remain unchanged.
